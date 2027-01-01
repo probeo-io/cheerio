@@ -36,6 +36,7 @@ jobs:
       - run: npm run test:vi -- --coverage
       - run: npm run build
       - run: npm pack --ignore-scripts
+      - run: npm publish probeo-io-cheerio-*.tgz --dry-run --ignore-scripts --tag probeo --registry=https://npm.pkg.github.com
       - uses: actions/upload-artifact@v7.0.2
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
@@ -84,5 +85,5 @@ jobs:
         run: |
           version=$(tar -xOf probeo-io-cheerio-*.tgz package/package.json | jq -er 'select(.name == "@probeo-io/cheerio" and .publishConfig.registry == "https://npm.pkg.github.com") | .version')
           if ! npm view "@probeo-io/cheerio@$version" version --registry=https://npm.pkg.github.com; then
-            npm publish probeo-io-cheerio-*.tgz --ignore-scripts --registry=https://npm.pkg.github.com
+            npm publish probeo-io-cheerio-*.tgz --ignore-scripts --tag probeo --registry=https://npm.pkg.github.com
           fi
