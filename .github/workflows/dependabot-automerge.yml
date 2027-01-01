@@ -11,7 +11,7 @@ jobs:
       contents: write # to enable auto-merge on the pull request
       pull-requests: write # to read Dependabot metadata and merge the PR
     runs-on: ubuntu-latest
-    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+    if: ${{ github.repository == 'cheeriojs/cheerio' && github.event.pull_request.user.login == 'dependabot[bot]' }}
     steps:
       - name: Dependabot metadata
         id: metadata

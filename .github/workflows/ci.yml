@@ -2,59 +2,87 @@ name: CI
 
 on:
   push:
-    branches-ignore:
-      - "dependabot/**"
+    branches: [main]
   pull_request:
-
-env:
-  FORCE_COLOR: 2
-  NODE_COV: lts/* # The Node.js version to run coveralls on
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  run:
-    permissions:
-      checks: write # for coverallsapp/github-action to create new checks
-      contents: read # for actions/checkout to fetch code
-    name: Node ${{ matrix.node }}
+  build:
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        node:
-          - 22
-          - 24
-          - lts/*
-
+    outputs:
+      upstream: ${{ steps.sync.outputs.upstream }}
+      tree: ${{ steps.candidate.outputs.tree }}
     steps:
-      - name: Clone repository
-        uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: "${{ matrix.node }}"
-          cache: "npm"
-
-      - name: Install npm dependencies
-        run: npm ci
-
-      - name: Run tests
-        run: npm run test:vi
-        if: matrix.node != env.NODE_COV
-
-      - name: Run tests with coverage
-        run: npm run test:vi -- --coverage
-        if: matrix.node == env.NODE_COV
-
-      - name: Run Coveralls
-        uses: coverallsapp/github-action@v2.3.8
-        if: matrix.node == env.NODE_COV
-        continue-on-error: true
+          node-version: 24
+          package-manager-cache: false
+      - id: sync
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: bash .github/sync-cheerio.sh
+      - id: candidate
+        run: echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+      - run: npm ci --ignore-scripts
+      - run: npm run lint:ts
+      - run: npm run test:vi -- --coverage
+      - run: npm run build
+      - run: npm pack --ignore-scripts
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
+          name: cheerio
+          path: probeo-io-cheerio-*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.repository == 'probeo-io/cheerio' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency: cheerio-publish
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: "@probeo-io"
+          package-manager-cache: false
+      # Recreate only the tested merge. Never run dependency scripts with write access.
+      - if: needs.build.outputs.upstream
+        env:
+          UPSTREAM: ${{ needs.build.outputs.upstream }}
+        run: bash .github/sync-cheerio.sh "$UPSTREAM"
+      - name: Verify candidate and advance main
+        env:
+          TREE: ${{ needs.build.outputs.tree }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          gh auth setup-git
+          git push origin HEAD:refs/heads/main
+          gh run download "$GITHUB_RUN_ID" -n cheerio -D "$RUNNER_TEMP/package"
+      - name: Publish missing version to GitHub Packages
+        working-directory: ${{ runner.temp }}/package
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(tar -xOf probeo-io-cheerio-*.tgz package/package.json | jq -er 'select(.name == "@probeo-io/cheerio" and .publishConfig.registry == "https://npm.pkg.github.com") | .version')
+          if ! npm view "@probeo-io/cheerio@$version" version --registry=https://npm.pkg.github.com; then
+            npm publish probeo-io-cheerio-*.tgz --ignore-scripts --registry=https://npm.pkg.github.com
+          fi

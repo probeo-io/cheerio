@@ -30,6 +30,7 @@ concurrency:
 jobs:
   # Build job
   build:
+    if: github.repository == 'cheeriojs/cheerio'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
