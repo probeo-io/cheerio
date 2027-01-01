@@ -1,6 +1,6 @@
 {
-  "name": "cheerio",
-  "version": "1.2.0",
+  "name": "@probeo-io/cheerio",
+  "version": "1.2.0-probeo.1",
   "description": "The fast, flexible & elegant library for parsing and manipulating HTML and XML.",
   "keywords": [
     "dom",
@@ -23,7 +23,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git://github.com/cheeriojs/cheerio.git"
+    "url": "git+https://github.com/probeo-io/cheerio.git"
   },
   "funding": "https://github.com/cheeriojs/cheerio?sponsor=1",
   "files": [
@@ -109,7 +109,7 @@
     "parse5": "^8.1.1",
     "parse5-htmlparser2-tree-adapter": "^8.0.2",
     "parse5-parser-stream": "^8.1.1",
-    "undici": "^8.14.1",
+    "undici": "8.14.1",
     "whatwg-mimetype": "^5.0.0"
   },
   "devDependencies": {
@@ -197,6 +197,9 @@
     }
   },
   "engines": {
-    "node": ">=22.19.0"
+    "node": "24.x"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
   }
 }
